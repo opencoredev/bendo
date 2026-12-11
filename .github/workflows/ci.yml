@@ -1,15 +1,21 @@
 name: CI
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+# A newer push to a PR cancels its older run. Each push to main gets its own group, so no main
+# commit's run is dropped from the queue.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 jobs:
   # Proofs, lint and typechecks. `bun run check` runs these plus the tests;
   # CI splits them so the test job gets its full budget.
   static:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-medium' }}
     timeout-minutes: 15
     env:
       BEND_NO_TELEMETRY: "1"
@@ -52,7 +58,7 @@ jobs:
   # Builds the docs site (BND-70). Fails on a broken internal link, a page
   # missing from the sidebar, or a broken include. See docs/SITE.md.
   docs:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-medium' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -69,7 +75,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-large' }}
     timeout-minutes: 25
     env:
       BENDO_TEST_SHARD: ${{ matrix.shard }}
@@ -108,6 +114,10 @@ jobs:
           sh /tmp/bendo-elan-init.sh -y --no-modify-path --default-toolchain none
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      # The proxy tests dial 10.255.255.1 and expect it to black-hole (ETIMEDOUT). Instabox's
+      # network refuses it at once (ECONNREFUSED), so drop those packets. Harmless where it already black-holes.
+      - name: Black-hole the unroutable test address
+        run: sudo iptables -I OUTPUT -d 10.255.255.1 -j DROP
       - name: Guard shard assignment
         run: bun run test:shards
       - name: Check the Bend pin
@@ -152,7 +162,7 @@ jobs:
   # fails when the median candidate/baseline ratio is below the threshold in
   # bench/perf-baseline.json. See bench/README.md.
   perf:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-medium' }}
     timeout-minutes: 20
     env:
       BEND_NO_TELEMETRY: "1"
