@@ -113,6 +113,10 @@ jobs:
           sh /tmp/bendo-elan-init.sh -y --no-modify-path --default-toolchain none
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      # The proxy tests dial 10.255.255.1 and expect it to black-hole (ETIMEDOUT). Instabox's
+      # network refuses it at once (ECONNREFUSED), so drop those packets. Harmless where it already black-holes.
+      - name: Black-hole the unroutable test address
+        run: sudo iptables -I OUTPUT -d 10.255.255.1 -j DROP
       - name: Guard shard assignment
         run: bun run test:shards
       - name: Check the Bend pin
