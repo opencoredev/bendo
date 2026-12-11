@@ -1,15 +1,20 @@
 name: CI
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+# A newer push to the same PR or branch cancels the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   # Proofs, lint and typechecks. `bun run check` runs these plus the tests;
   # CI splits them so the test job gets its full budget.
   static:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-medium' }}
     timeout-minutes: 15
     env:
       BEND_NO_TELEMETRY: "1"
@@ -52,7 +57,7 @@ jobs:
   # Builds the docs site (BND-70). Fails on a broken internal link, a page
   # missing from the sidebar, or a broken include. See docs/SITE.md.
   docs:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-medium' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -69,7 +74,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-medium' }}
     timeout-minutes: 25
     env:
       BENDO_TEST_SHARD: ${{ matrix.shard }}
@@ -152,7 +157,7 @@ jobs:
   # fails when the median candidate/baseline ratio is below the threshold in
   # bench/perf-baseline.json. See bench/README.md.
   perf:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-medium' }}
     timeout-minutes: 20
     env:
       BEND_NO_TELEMETRY: "1"
