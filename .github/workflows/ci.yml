@@ -6,10 +6,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# A newer push to the same PR or branch cancels the older run.
+# A newer push to a PR cancels its older run. Each push to main gets its own group, so no main
+# commit's run is dropped from the queue.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 jobs:
   # Proofs, lint and typechecks. `bun run check` runs these plus the tests;
   # CI splits them so the test job gets its full budget.
